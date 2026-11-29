@@ -17,6 +17,7 @@
         desligado destrava o mouse para clicar no hub)
       - Mobile: botão movível com o ícone do shiftlock (toque = liga/desliga, arraste = move)
       - Fly: W A S D + Espaço (sobe) + Ctrl/Q (desce)
+      - Ctrl + A = seleciona todo o texto da caixa de texto em foco (chat, campos do hub)
 ]]
 
 --------------------------------------------------------------------
@@ -432,21 +433,25 @@ connect(RunService.RenderStepped, function()
 	if not (hum and root and cam) then return end
 
 	-- Mouse travado no centro (solta enquanto digita em algum textbox)
+	-- (só mexe nas propriedades quando elas realmente mudam, pra não gastar à toa)
 	if UserInputService.MouseEnabled then
-		if UserInputService:GetFocusedTextBox() then
-			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-			UserInputService.MouseIconEnabled = true
-			if crosshair then crosshair.Visible = false end
-		else
-			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-			UserInputService.MouseIconEnabled = false
-			if crosshair then crosshair.Visible = true end
+		local typing = UserInputService:GetFocusedTextBox() ~= nil
+		local wantBehavior = typing and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
+
+		if UserInputService.MouseBehavior ~= wantBehavior then
+			UserInputService.MouseBehavior = wantBehavior
+		end
+		if UserInputService.MouseIconEnabled ~= typing then
+			UserInputService.MouseIconEnabled = typing
+		end
+		if crosshair and crosshair.Visible == typing then
+			crosshair.Visible = not typing
 		end
 	end
 
 	-- Reaplica após respawn
-	hum.AutoRotate = false
-	hum.CameraOffset = Vector3.new(1.75, 0, 0)
+	if hum.AutoRotate then hum.AutoRotate = false end
+	if hum.CameraOffset.X ~= 1.75 then hum.CameraOffset = Vector3.new(1.75, 0, 0) end
 
 	-- Fly e modos de seguir controlam a rotação por conta própria
 	if State.flying or Troll.mode or hum.Sit then return end
@@ -2153,9 +2158,14 @@ local function setBorderColor(color)
 end
 
 -- Gradiente girando na borda
+-- (atualiza ~20x por segundo em vez de todo frame: mesma velocidade, bem menos lag)
+local borderTimer = 0
 connect(RunService.RenderStepped, function(dt)
 	if not BorderStyle.animated or not main.Visible then return end
-	BorderStyle.rotation = (BorderStyle.rotation + dt * 90) % 360
+	borderTimer += dt
+	if borderTimer < 1 / 20 then return end
+	BorderStyle.rotation = (BorderStyle.rotation + borderTimer * 90) % 360
+	borderTimer = 0
 	borderGradient.Rotation = BorderStyle.rotation
 end)
 
@@ -2269,6 +2279,37 @@ local function destroyHub()
 end
 
 connect(closeBtn.MouseButton1Click, destroyHub)
+
+-- Ctrl + A: seleciona todo o texto da caixa de texto em foco (chat, hub, etc.)
+-- Funciona mesmo no modo mobile do PC, onde o Ctrl + A normal não funciona.
+local function getFocusedBox()
+	local box = UserInputService:GetFocusedTextBox()
+	if box then return box end
+
+	-- Caixa do chat do Roblox fica no CoreGui; procura a que está em foco
+	local ok, found = pcall(function()
+		for _, d in ipairs(CoreGui:GetDescendants()) do
+			if d:IsA("TextBox") and d:IsFocused() then return d end
+		end
+	end)
+	return ok and found or nil
+end
+
+connect(UserInputService.InputBegan, function(input)
+	if input.KeyCode ~= Enum.KeyCode.A then return end
+	if not (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+		or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
+		return
+	end
+
+	local box = getFocusedBox()
+	if not box then return end
+
+	pcall(function()
+		box.SelectionStart = 1
+		box.CursorPosition = #box.Text + 1
+	end)
+end)
 
 connect(UserInputService.InputBegan, function(input, processed)
 	if processed then return end
