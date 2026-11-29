@@ -882,6 +882,8 @@ local MUSIC_PRESETS = {
 
 local function stopMusic()
 	Music.token += 1
+
+	-- Para e destrói o som atual
 	if Music.sound then
 		pcall(function()
 			Music.sound:Stop()
@@ -890,22 +892,43 @@ local function stopMusic()
 	end
 	Music.sound = nil
 	Music.seat = nil
+
+	-- Stop All: limpa qualquer Sound "RageeeMusic" restante no Workspace/Character
+	pcall(function()
+		local character = LocalPlayer.Character
+		if character then
+			for _, obj in ipairs(character:GetDescendants()) do
+				if obj:IsA("Sound") and obj.Name == "RageeeMusic" then
+					obj:Stop()
+					obj:Destroy()
+				end
+			end
+		end
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if obj:IsA("Sound") and obj.Name == "RageeeMusic" then
+				obj:Stop()
+				obj:Destroy()
+			end
+		end
+	end)
 end
 
 local function playMusicOnSeat(rawId)
+	-- Sanitiza: aceita só números (remove tudo que não for dígito)
 	local id = (tostring(rawId or ""):gsub("%D", ""))
-	if id == "" then
+	if id == "" or #id < 3 then
 		notify("Digite um ID de música válido", true)
 		return
 	end
 
 	local hum = getHumanoid()
 	local seat = hum and hum.SeatPart
-	if not seat then
+	if not seat or not seat.Parent then
 		notify("Sente no skate primeiro", true)
 		return
 	end
 
+	-- Para qualquer música anterior (comportamento tipo Stop All antes de tocar nova)
 	stopMusic()
 
 	local sound = Instance.new("Sound")
@@ -914,26 +937,36 @@ local function playMusicOnSeat(rawId)
 	sound.Looped = true
 	sound.Volume = Music.volume
 	sound.RollOffMaxDistance = 150
+	sound.Playing = false
 	sound.Parent = seat
 
 	Music.sound = sound
 	Music.seat = seat
 	local token = Music.token
 
-	sound:Play()
+	local ok, err = pcall(function()
+		sound:Play()
+	end)
+	if not ok then
+		stopMusic()
+		notify("Erro ao tocar: " .. tostring(err), true)
+		return
+	end
+
 	notify("Carregando música " .. id .. "...")
 
-	-- Confere se o ID realmente tocou (ID inexistente ou bloqueado não carrega)
+	-- Verifica se o ID realmente carregou (IDs inválidos/bloqueados não carregam)
 	task.spawn(function()
 		local waited = 0
-		while waited < 5 do
+		while waited < 6 do
 			if Music.token ~= token then return end
+			if not sound or not sound.Parent then return end
 			if sound.IsLoaded and sound.TimeLength > 0 then
 				notify("Tocando no skate")
 				return
 			end
-			task.wait(0.2)
-			waited += 0.2
+			task.wait(0.25)
+			waited += 0.25
 		end
 		if Music.token == token then
 			stopMusic()
