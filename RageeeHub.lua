@@ -9,6 +9,7 @@
       • TrollPlayer  -> Teleport / Spectate / Troll Backs / Sit
       • Teleports    -> Slots de teleporte personalizados
       • Config       -> Potato Mode (ON/OFF)
+      • Music        -> Toca música (ID do Roblox) no skate/veículo em que você está sentado
 
     Como usar:
       - Coloque como LocalScript (StarterPlayerScripts) ou execute no seu executor.
@@ -846,6 +847,110 @@ local function setPotato(enabled)
 
 	if Toggles.potato then Toggles.potato.Set(enabled) end
 end
+
+--------------------------------------------------------------------
+-- LÓGICA: MÚSICA NO SKATE
+--------------------------------------------------------------------
+-- Toca uma música (ID do Roblox) no veículo em que você está sentado (ex: skate do Brookhaven).
+-- O som é criado no seu cliente: só VOCÊ escuta. Para todo mundo ouvir seria preciso
+-- usar o remote do próprio jogo (precisa do nome dele pelo Dex / Remote Spy).
+-- Obs.: o Roblox bloqueia muitos IDs de áudio; se o ID não tocar, o hub avisa.
+--------------------------------------------------------------------
+local Music = {
+	sound  = nil,
+	seat   = nil,
+	volume = 1,
+	token  = 0,
+}
+
+local MUSIC_PRESETS = {
+	{ "Believer", "1845016505" },
+	{ "Crab Rave", "5410086218" },
+	{ "Esketit", "1212786666" },
+	{ "Nightcore (Titanium)", "398159550" },
+	{ "Night Run", "9044545570" },
+	{ "Get Hyper", "138855854" },
+	{ "Harlem Shake", "131154740" },
+	{ "Happy Song", "1843404009" },
+	{ "Paradise Falls", "1837879082" },
+	{ "Meltdown", "1845092181" },
+	{ "Hallelujah", "1846627271" },
+	{ "Ambient Cave", "273398061" },
+	{ "Elevator music", "130768299" },
+	{ "Raining Tacos", "142376088" },
+}
+
+local function stopMusic()
+	Music.token += 1
+	if Music.sound then
+		pcall(function()
+			Music.sound:Stop()
+			Music.sound:Destroy()
+		end)
+	end
+	Music.sound = nil
+	Music.seat = nil
+end
+
+local function playMusicOnSeat(rawId)
+	local id = (tostring(rawId or ""):gsub("%D", ""))
+	if id == "" then
+		notify("Digite um ID de música válido", true)
+		return
+	end
+
+	local hum = getHumanoid()
+	local seat = hum and hum.SeatPart
+	if not seat then
+		notify("Sente no skate primeiro", true)
+		return
+	end
+
+	stopMusic()
+
+	local sound = Instance.new("Sound")
+	sound.Name = "RageeeMusic"
+	sound.SoundId = "rbxassetid://" .. id
+	sound.Looped = true
+	sound.Volume = Music.volume
+	sound.RollOffMaxDistance = 150
+	sound.Parent = seat
+
+	Music.sound = sound
+	Music.seat = seat
+	local token = Music.token
+
+	sound:Play()
+	notify("Carregando música " .. id .. "...")
+
+	-- Confere se o ID realmente tocou (ID inexistente ou bloqueado não carrega)
+	task.spawn(function()
+		local waited = 0
+		while waited < 5 do
+			if Music.token ~= token then return end
+			if sound.IsLoaded and sound.TimeLength > 0 then
+				notify("Tocando no skate")
+				return
+			end
+			task.wait(0.2)
+			waited += 0.2
+		end
+		if Music.token == token then
+			stopMusic()
+			notify("Esse ID não tocou (bloqueado ou inexistente)", true)
+		end
+	end)
+end
+
+-- Para a música quando você sai do veículo
+connect(RunService.Heartbeat, function()
+	if not Music.sound then return end
+	local hum = getHumanoid()
+	if not hum or hum.SeatPart ~= Music.seat or not Music.seat.Parent then
+		stopMusic()
+		notify("Música parada (você saiu do skate)")
+	end
+end)
 
 --------------------------------------------------------------------
 -- GUI BASE
@@ -2255,6 +2360,81 @@ end)
 Toggles.borderAnim.Set(true)
 
 --------------------------------------------------------------------
+-- ABA 5: MUSIC
+--------------------------------------------------------------------
+local musicPage = createTab("Music", 5)
+
+makeSection(musicPage, "Skateboard", 1)
+
+local musicBox
+
+do
+	local card = newCard(musicPage, 134, 2)
+	makeLabel(card, "Música no skate", UDim2.new(1, -28, 0, 20), UDim2.new(0, 14, 0, 9), Theme.Text, Enum.Font.GothamBold, 14)
+	makeLabel(card, "Sente no skate, digite um ID e clique em Play. Só você escuta.", UDim2.new(1, -28, 0, 16), UDim2.new(0, 14, 0, 29), Theme.SubText, Enum.Font.Gotham, 11)
+
+	musicBox = makeTextbox(card, "ID da música (só números)", UDim2.new(1, -28, 0, 30), UDim2.new(0, 14, 0, 52))
+
+	local playBtn = makeButton(card, "Play with Skateboard", UDim2.new(0.62, -18, 0, 32), UDim2.new(0, 14, 0, 90))
+	local stopBtn = makeButton(card, "Stop", UDim2.new(0.38, -18, 0, 32), UDim2.new(0.62, 4, 0, 90), true)
+
+	connect(playBtn.MouseButton1Click, function()
+		playMusicOnSeat(musicBox.Text)
+	end)
+
+	connect(stopBtn.MouseButton1Click, function()
+		if Music.sound then
+			stopMusic()
+			notify("Música parada")
+		else
+			notify("Nenhuma música tocando", true)
+		end
+	end)
+end
+
+makeValueCard(musicPage, "Volume", 1, 0, 10, 3,
+	function(v)
+		Music.volume = v
+		if Music.sound then Music.sound.Volume = v end
+	end,
+	function()
+		Music.volume = 1
+		if Music.sound then Music.sound.Volume = 1 end
+	end
+)
+
+makeSection(musicPage, "Músicas prontas", 4)
+
+do
+	local card = newCard(musicPage, 212, 5)
+	makeLabel(card, "Toque numa música para preencher o ID", UDim2.new(1, -28, 0, 20), UDim2.new(0, 14, 0, 9), Theme.SubText, Enum.Font.GothamMedium, 12)
+
+	local list = create("ScrollingFrame", {
+		Position = UDim2.new(0, 10, 0, 34),
+		Size = UDim2.new(1, -20, 1, -44),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.Accent,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Parent = card,
+	}, {
+		create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+
+	for i, song in ipairs(MUSIC_PRESETS) do
+		local btn = makeButton(list, song[1] .. "  •  " .. song[2], UDim2.new(1, -8, 0, 30), UDim2.new(), true)
+		btn.LayoutOrder = i
+
+		connect(btn.MouseButton1Click, function()
+			musicBox.Text = song[2]
+			notify("ID preenchido: " .. song[1])
+		end)
+	end
+end
+
+--------------------------------------------------------------------
 -- FECHAR / OCULTAR
 --------------------------------------------------------------------
 local function destroyHub()
@@ -2262,6 +2442,7 @@ local function destroyHub()
 	setTrollMode(nil)
 	setSpectate(false)
 	setShiftLock(false)
+	stopMusic()
 	stopAntiCrash()
 	if Potato.enabled then setPotato(false) end
 	resetWalkSpeed()
