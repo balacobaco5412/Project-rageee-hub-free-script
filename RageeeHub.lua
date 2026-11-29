@@ -13,7 +13,9 @@
     Como usar:
       - Coloque como LocalScript (StarterPlayerScripts) ou execute no seu executor.
       - RightCtrl  = mostrar/ocultar o hub
-      - Shift esquerdo = ligar/desligar o ShiftLock (desligado destrava o mouse para clicar no hub)
+      - Shift esquerdo = ligar/desligar o ShiftLock (ativo: o mouse some e aparece o ícone do shiftlock no centro;
+        desligado destrava o mouse para clicar no hub)
+      - Mobile: botão movível com o ícone do shiftlock (toque = liga/desliga, arraste = move)
       - Fly: W A S D + Espaço (sobe) + Ctrl/Q (desce)
 ]]
 
@@ -40,6 +42,11 @@ local LocalPlayer = Players.LocalPlayer
 local MINI_IMAGE_ASSET = ""
 local MINI_IMAGE_URL   = "https://cdn.discordapp.com/attachments/1575016389796700292/1575309913897304114/live_wallpaper_Sonic_looping.jpg?ex=6b08d12f&is=6b077faf&hm=7b872e0ee34601599ca4526307031ee31e2938625208ae174b6943bfbac26e22&"
 local MINI_IMAGE_FILE  = "RageeeHub_mini.jpg"
+
+-- Ícones do ShiftLock (os mesmos do Roblox)
+local SHIFTLOCK_CURSOR = "rbxasset://textures/MouseLockedCursor.png"
+local SHIFTLOCK_ON     = "rbxasset://textures/ui/mouseLock_on@2x.png"
+local SHIFTLOCK_OFF    = "rbxasset://textures/ui/mouseLock_off@2x.png"
 
 -- Remove instâncias antigas do hub (evita duplicar)
 for _, container in ipairs({ CoreGui, LocalPlayer:FindFirstChild("PlayerGui") }) do
@@ -390,20 +397,26 @@ end)
 --------------------------------------------------------------------
 -- LÓGICA: SHIFTLOCK
 --------------------------------------------------------------------
-local crosshair -- criado junto com a GUI
+local crosshair -- ícone do shiftlock no centro da tela (criado junto com a GUI)
+local shiftBtn  -- botão do mobile (criado junto com a GUI)
 
 local function setShiftLock(enabled)
 	State.shiftLock = enabled
 	if Toggles.shiftlock then Toggles.shiftlock.Set(enabled) end
-	if crosshair then crosshair.Visible = enabled end
+	if crosshair then crosshair.Visible = enabled and UserInputService.MouseEnabled end
+	if shiftBtn then shiftBtn.Image = enabled and SHIFTLOCK_ON or SHIFTLOCK_OFF end
 
 	local hum = getHumanoid()
 	if enabled then
+		if UserInputService.MouseEnabled then
+			UserInputService.MouseIconEnabled = false
+		end
 		if hum then
 			hum.AutoRotate = false
 			hum.CameraOffset = Vector3.new(1.75, 0, 0)
 		end
 	else
+		UserInputService.MouseIconEnabled = true
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		if hum then
 			hum.AutoRotate = true
@@ -419,10 +432,16 @@ connect(RunService.RenderStepped, function()
 	if not (hum and root and cam) then return end
 
 	-- Mouse travado no centro (solta enquanto digita em algum textbox)
-	if UserInputService:GetFocusedTextBox() then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-	else
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	if UserInputService.MouseEnabled then
+		if UserInputService:GetFocusedTextBox() then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+			if crosshair then crosshair.Visible = false end
+		else
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+			UserInputService.MouseIconEnabled = false
+			if crosshair then crosshair.Visible = true end
+		end
 	end
 
 	-- Reaplica após respawn
@@ -843,16 +862,79 @@ do
 	end
 end
 
--- Mira do ShiftLock (ponto no centro da tela)
-crosshair = create("Frame", {
+-- Ícone do ShiftLock no centro da tela (aparece no lugar do mouse normal)
+crosshair = create("ImageLabel", {
+	Name = "ShiftLockCursor",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.5, 0),
-	Size = UDim2.new(0, 6, 0, 6),
-	BackgroundColor3 = Theme.Accent,
-	BorderSizePixel = 0,
+	Size = UDim2.new(0, 32, 0, 32),
+	BackgroundTransparency = 1,
+	Image = SHIFTLOCK_CURSOR,
 	Visible = false,
 	Parent = gui,
-}, { corner(3), stroke(Color3.new(0, 0, 0), 1, 0.3) })
+})
+
+-- Botão do ShiftLock para mobile (movível: toque alterna, arrastar move)
+do
+	local BTN_SIZE, DRAG_THRESHOLD = 56, 8
+
+	shiftBtn = create("ImageButton", {
+		Name = "ShiftLockButton",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -90, 0.5, 0),
+		Size = UDim2.new(0, BTN_SIZE, 0, BTN_SIZE),
+		BackgroundTransparency = 1,
+		Image = SHIFTLOCK_OFF,
+		AutoButtonColor = false,
+		Visible = UserInputService.TouchEnabled,
+		ZIndex = 4,
+		Parent = gui,
+	})
+
+	local dragInput, dragStart, startCenter, moved = nil, Vector2.zero, Vector2.zero, false
+
+	connect(shiftBtn.InputBegan, function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch
+			and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+
+		dragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startCenter = shiftBtn.AbsolutePosition + shiftBtn.AbsoluteSize / 2
+		moved = false
+
+		local c
+		c = input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				c:Disconnect()
+				if dragInput == input then
+					dragInput = nil
+					if not moved then
+						setShiftLock(not State.shiftLock)
+					end
+				end
+			end
+		end)
+	end)
+
+	connect(UserInputService.InputChanged, function(input)
+		if input ~= dragInput then return end
+
+		local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
+		if not moved and delta.Magnitude >= DRAG_THRESHOLD then moved = true end
+
+		if moved then
+			local screen = gui.AbsoluteSize
+			local half = BTN_SIZE / 2
+			local target = startCenter + delta
+			shiftBtn.Position = UDim2.fromOffset(
+				math.clamp(target.X, half, screen.X - half),
+				math.clamp(target.Y, half, screen.Y - half)
+			)
+		end
+	end)
+end
 
 -- Toast (notificações)
 local toastHolder = create("Frame", {
@@ -1767,7 +1849,8 @@ end
 --------------------------------------------------------------------
 -- ABA 1 (cont.): SHIFTLOCK
 --------------------------------------------------------------------
--- ShiftLock não tem botão: é ligado/desligado só pelo Shift esquerdo (ver "FECHAR / OCULTAR")
+-- ShiftLock não tem botão no hub: é ligado/desligado só pelo Shift esquerdo (ver "FECHAR / OCULTAR")
+-- e, no mobile, pelo botão movível com o ícone do shiftlock (criado junto com a GUI base)
 
 --------------------------------------------------------------------
 -- ABA 1 (cont.): ANTI CRASH
