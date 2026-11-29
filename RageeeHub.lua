@@ -1,15 +1,16 @@
 --[[
     ╔══════════════════════════════════════════╗
-    ║              RAGEEE HUB  v1.0            ║
+    ║              RAGEEE HUB  v4.5 BETA TEST            ║
     ║   Tema premium vermelho e preto          ║
     ╚══════════════════════════════════════════╝
 
     Abas:
-      • LocalPlayer  -> Velocity, Jump Power, Fly (+ keybind), ShiftLock, Anti Crash
-      • TrollPlayer  -> Teleport / Spectate / Troll Backs / Sit
-      • Teleports    -> Slots de teleporte personalizados
+      • Rage Hub     -> Device, Executor, versão e changelog
+      • LocalPlayer  -> Infinite Jump, Noclip, Velocity, Jump Power, Fly, ShiftLock, Anti Crash
+      • TrollPlayer  -> Spectate Window / Teleport / Spectate
+      • Teleports    -> Slots personalizados com keybind
       • Config       -> Potato Mode (ON/OFF)
-      • Music        -> Toca música (ID do Roblox) no skate/veículo em que você está sentado
+      • Music        -> Bloqueada nesta versão beta
 
     Como usar:
       - Coloque como LocalScript (StarterPlayerScripts) ou execute no seu executor.
@@ -18,7 +19,9 @@
         desligado destrava o mouse para clicar no hub)
       - Mobile: botão movível com o ícone do shiftlock (toque = liga/desliga, arraste = move)
       - Fly: W A S D + Espaço (sobe) + Ctrl/Q (desce)
-      - Ctrl + A = seleciona todo o texto da caixa de texto em foco (chat, campos do hub)
+      - Ctrl + A = selecionar tudo; Ctrl + C = copiar; Ctrl + V = colar
+      - Home / End = início / fim do campo; Backspace / Delete = apagar
+      - Shift + setas = selecionar trecho de texto (atalhos nativos do TextBox)
 ]]
 
 --------------------------------------------------------------------
@@ -170,6 +173,8 @@ local State = {
 	flyKey     = Enum.KeyCode.F,
 	listeningKey = false,
 	shiftLock  = false,
+	infiniteJump = false,
+	noclip = false,
 	potato     = false,
 }
 
@@ -316,6 +321,67 @@ local function setFly(enabled)
 	end
 	if Toggles.fly then Toggles.fly.Set(State.flying) end
 end
+
+--------------------------------------------------------------------
+-- LÓGICA: INFINITE JUMP / NOCLIP (LOCAL)
+--------------------------------------------------------------------
+connect(UserInputService.JumpRequest, function()
+	if not State.infiniteJump then return end
+	local hum = getHumanoid()
+	if hum and hum.Health > 0 then
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+end)
+
+local noclipParts = setmetatable({}, { __mode = "k" })
+
+local function setNoclip(enabled)
+	State.noclip = enabled
+	if not enabled then
+		for part, original in pairs(noclipParts) do
+			if part and part.Parent then
+				pcall(function() part.CanCollide = original end)
+			end
+		end
+		table.clear(noclipParts)
+	else
+		local character = LocalPlayer.Character
+		if character then
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") then
+					noclipParts[part] = part.CanCollide
+					part.CanCollide = false
+				end
+			end
+		end
+	end
+	if Toggles.noclip then Toggles.noclip.Set(enabled) end
+end
+
+connect(RunService.Stepped, function()
+	if not State.noclip then return end
+	local character = LocalPlayer.Character
+	if not character then return end
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if noclipParts[part] == nil then noclipParts[part] = part.CanCollide end
+			if part.CanCollide then part.CanCollide = false end
+		end
+	end
+end)
+
+connect(LocalPlayer.CharacterAdded, function(character)
+	if State.noclip then
+		task.defer(function()
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") then
+					noclipParts[part] = part.CanCollide
+					part.CanCollide = false
+				end
+			end
+		end)
+	end
+end)
 
 -- Respawn: desliga o fly para evitar estado quebrado
 connect(LocalPlayer.CharacterAdded, function()
@@ -1926,6 +1992,68 @@ end
 --------------------------------------------------------------------
 -- ABA 1: LOCALPLAYER
 --------------------------------------------------------------------
+local ragePage = createTab("Rage Hub", 0)
+
+makeSection(ragePage, "Informações", 1)
+
+local function detectDevice()
+	local ok, platform = pcall(function()
+		return UserInputService:GetPlatform()
+	end)
+	if ok and platform then
+		local name = tostring(platform):gsub("^Enum%.Platform%.", "")
+		local known = {
+			Windows = "Windows", OSX = "macOS", IOS = "iOS",
+			Android = "Android", UWP = "Windows", XboxOne = "Xbox",
+			PS4 = "PlayStation", PS5 = "PlayStation",
+		}
+		if known[name] then return known[name] end
+		return name
+	end
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then return "Mobile" end
+	if UserInputService.KeyboardEnabled then return "Desktop" end
+	return "Desconhecido"
+end
+
+local function detectExecutor()
+	local ok, name, version = pcall(function()
+		if identifyexecutor then return identifyexecutor() end
+		if getexecutorname then return getexecutorname() end
+		return nil
+	end)
+	if ok and type(name) == "string" and name ~= "" then
+		if version and tostring(version) ~= "" then
+			return name .. " " .. tostring(version)
+		end
+		return name
+	end
+	return "Não identificado"
+end
+
+do
+	local card = newCard(ragePage, 142, 2)
+	makeLabel(card, "RAGEEE HUB", UDim2.new(1, -28, 0, 22), UDim2.new(0, 14, 0, 10), Theme.Text, Enum.Font.GothamBold, 16)
+	makeLabel(card, "Version: v4.5 Beta Test", UDim2.new(1, -28, 0, 18), UDim2.new(0, 14, 0, 38), Theme.AccentHover, Enum.Font.GothamBold, 13)
+	makeLabel(card, "Device: " .. detectDevice(), UDim2.new(1, -28, 0, 18), UDim2.new(0, 14, 0, 65), Theme.SubText, Enum.Font.Gotham, 12)
+	makeLabel(card, "Executor: " .. detectExecutor(), UDim2.new(1, -28, 0, 18), UDim2.new(0, 14, 0, 88), Theme.SubText, Enum.Font.Gotham, 12)
+end
+
+makeSection(ragePage, "O que há de novo na v4.5", 3)
+do
+	local card = newCard(ragePage, 154, 4)
+	local changelog = {
+		"+ Infinite Jump e Noclip no LocalPlayer",
+		"+ Spectate Window arrastável e redimensionável",
+		"+ Câmera de preview com rotação e zoom",
+		"+ Keybind individual para cada slot de Teleport",
+		"+ Detecção automática de Device e Executor",
+		"+ Aba Music bloqueada durante o beta",
+	}
+	for i, item in ipairs(changelog) do
+		makeLabel(card, item, UDim2.new(1, -24, 0, 18), UDim2.new(0, 12, 0, 8 + (i - 1) * 22), Theme.SubText, Enum.Font.Gotham, 11)
+	end
+end
+
 local localPage = createTab("LocalPlayer", 1)
 
 makeSection(localPage, "Movimento", 1)
@@ -1996,11 +2124,24 @@ end
 -- e, no mobile, pelo botão movível com o ícone do shiftlock (criado junto com a GUI base)
 
 --------------------------------------------------------------------
+-- ABA 1 (cont.): INFINITE JUMP / NOCLIP
+--------------------------------------------------------------------
+makeSection(localPage, "Movimento extra", 8)
+
+Toggles.infiniteJump = makeToggle(localPage, "Infinite Jump", "Permite pular novamente enquanto estiver no ar", 9, function(state)
+	State.infiniteJump = state
+end)
+
+Toggles.noclip = makeToggle(localPage, "Noclip", "Desativa colisão do seu personagem localmente", 10, function(state)
+	setNoclip(state)
+end)
+
+--------------------------------------------------------------------
 -- ABA 1 (cont.): ANTI CRASH
 --------------------------------------------------------------------
-makeSection(localPage, "Proteção", 10)
+makeSection(localPage, "Proteção", 12)
 
-Toggles.anticrash = makeToggle(localPage, "Anti Crash", "Bloqueia spam de sons/efeitos e reduz gráficos em picos", 11, function(state)
+Toggles.anticrash = makeToggle(localPage, "Anti Crash", "Bloqueia spam de sons/efeitos e reduz gráficos em picos", 13, function(state)
 	if state then
 		startAntiCrash()
 		notify("Anti Crash ativado")
@@ -2017,8 +2158,17 @@ local trollPage = createTab("TrollPlayer", 2)
 
 makeSection(trollPage, "Alvo", 1)
 
+local spectateWindow
+local rebuildSpectatePreview
+
 local dropdown = makeDropdown(trollPage, "Selecionar jogador...", 2, function(player)
 	Troll.target = player
+	if spectateWindow then
+		local label = spectateWindow:FindFirstChildWhichIsA("Frame")
+		label = label and label:FindFirstChildWhichIsA("TextLabel")
+		if label then label.Text = "SPECTATE • " .. player.DisplayName end
+		rebuildSpectatePreview()
+	end
 	notify("Alvo: " .. player.DisplayName)
 end)
 
@@ -2060,7 +2210,262 @@ Toggles.spectate = makeToggle(trollPage, "Spectate Player", "Câmera acompanha o
 	end
 end)
 
-Toggles.back = makeToggle(trollPage, "Troll Backs", "Senta atrás do jogador e acompanha ele", 6, function(state)
+--------------------------------------------------------------------
+-- SPECTATE WINDOW: PREVIEW DO AVATAR + CÂMERA AJUSTÁVEL
+--------------------------------------------------------------------
+local spectateViewport, spectateWorld, spectateCamera
+local spectateWindowConnections = {}
+local spectateClone, spectateMap = nil, {}
+local spectateYaw, spectatePitch, spectateZoom = math.rad(180), math.rad(-8), 7
+local viewportDragging, windowDragging, windowResizing = false, false, false
+local pointerStart, frameStart, sizeStart, lastPointer = nil, nil, nil, nil
+
+local function clearSpectatePreview()
+	if spectateWorld then spectateWorld:Destroy() spectateWorld = nil end
+	spectateClone, spectateMap = nil, {}
+end
+
+rebuildSpectatePreview = function()
+	clearSpectatePreview()
+	if not spectateViewport or not targetIsValid() or not Troll.target.Character then return end
+	local source = Troll.target.Character
+	local oldArchivable = source.Archivable
+	source.Archivable = true
+	local ok, clone = pcall(function() return source:Clone() end)
+	source.Archivable = oldArchivable
+	if not ok or not clone then return end
+
+	for _, obj in ipairs(clone:GetDescendants()) do
+		if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") then
+			obj:Destroy()
+		elseif obj:IsA("BasePart") then
+			obj.Anchored = true
+			obj.CanCollide = false
+			obj.CastShadow = false
+		end
+	end
+	local hum = clone:FindFirstChildOfClass("Humanoid")
+	if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+
+	spectateWorld = Instance.new("WorldModel")
+	spectateWorld.Parent = spectateViewport
+	clone.Parent = spectateWorld
+	local sourceRoot = source:FindFirstChild("HumanoidRootPart")
+	if sourceRoot then clone:PivotTo(CFrame.new(0, 0, 0)) end
+
+	local sourceParts, cloneParts = {}, {}
+	for _, obj in ipairs(source:GetDescendants()) do
+		if obj:IsA("BasePart") then table.insert(sourceParts, obj) end
+	end
+	for _, obj in ipairs(clone:GetDescendants()) do
+		if obj:IsA("BasePart") then table.insert(cloneParts, obj) end
+	end
+	for i, sourcePart in ipairs(sourceParts) do
+		local clonePart = cloneParts[i]
+		if clonePart then spectateMap[sourcePart] = clonePart end
+	end
+	spectateClone = clone
+end
+
+local function updateSpectateCamera()
+	if not spectateCamera then return end
+	local target = Vector3.new(0, 2.2, 0)
+	local horizontal = math.cos(spectatePitch) * spectateZoom
+	local offset = Vector3.new(
+		math.sin(spectateYaw) * horizontal,
+		math.sin(spectatePitch) * spectateZoom,
+		math.cos(spectateYaw) * horizontal
+	)
+	spectateCamera.CFrame = CFrame.lookAt(target + offset, target)
+end
+
+local function closeSpectateWindow()
+	if spectateWindow then setSpectate(false) end
+	for _, connection in ipairs(spectateWindowConnections) do
+		pcall(function() connection:Disconnect() end)
+	end
+	table.clear(spectateWindowConnections)
+	if spectateWindow then spectateWindow:Destroy() spectateWindow = nil end
+	clearSpectatePreview()
+end
+
+local function openSpectateWindow()
+	if not requireTarget() then return end
+	setSpectate(true)
+	if Toggles.spectate then Toggles.spectate.Set(true) end
+	if spectateWindow then
+		spectateWindow.Visible = true
+		rebuildSpectatePreview()
+		return
+	end
+
+	local function windowConnect(signal, callback)
+		local connection = signal:Connect(callback)
+		table.insert(spectateWindowConnections, connection)
+		return connection
+	end
+
+	local window = create("Frame", {
+		Name = "SpectateWindow",
+		Size = UDim2.fromOffset(330, 250),
+		Position = UDim2.new(0.5, -165, 0.5, -125),
+		BackgroundColor3 = Theme.Panel,
+		BorderSizePixel = 0,
+		ZIndex = 20,
+		Parent = gui,
+	}, { corner(10), stroke(Theme.Accent, 1.4, 0.15) })
+	spectateWindow = window
+
+	local top = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = Theme.Element,
+		BorderSizePixel = 0,
+		ZIndex = 21,
+		Parent = window,
+	}, { corner(9) })
+	local title = create("TextLabel", {
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "SPECTATE • " .. Troll.target.DisplayName,
+		TextColor3 = Theme.Text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 22,
+		Parent = top,
+	})
+	local close = create("TextButton", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -5, 0, 4),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = Theme.AccentDark,
+		Text = "×",
+		TextColor3 = Theme.White,
+		Font = Enum.Font.GothamBold,
+		TextSize = 17,
+		ZIndex = 22,
+		Parent = top,
+	}, { corner(6) })
+	local viewport = create("ViewportFrame", {
+		Position = UDim2.fromOffset(8, 40),
+		Size = UDim2.new(1, -16, 1, -66),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		Ambient = Color3.fromRGB(190, 190, 190),
+		LightColor = Color3.fromRGB(255, 255, 255),
+		ZIndex = 21,
+		Parent = window,
+	}, { corner(7) })
+	spectateViewport = viewport
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 38
+	camera.Parent = viewport
+	viewport.CurrentCamera = camera
+	spectateCamera = camera
+	local hint = create("TextLabel", {
+		Position = UDim2.new(0, 8, 1, -23),
+		Size = UDim2.new(1, -30, 0, 16),
+		BackgroundTransparency = 1,
+		Text = "Arraste para girar • Scroll para zoom • arraste o canto para redimensionar",
+		TextColor3 = Theme.SubText,
+		Font = Enum.Font.Gotham,
+		TextSize = 9,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 22,
+		Parent = window,
+	})
+	local grip = create("TextButton", {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -2, 1, -2),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundColor3 = Theme.Accent,
+		Text = "◢",
+		TextColor3 = Theme.White,
+		TextSize = 10,
+		ZIndex = 23,
+		Parent = window,
+	}, { corner(4) })
+
+	windowConnect(close.MouseButton1Click, closeSpectateWindow)
+	windowConnect(top.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			windowDragging = true
+			pointerStart = input.Position
+			frameStart = window.Position
+		end
+	end)
+	windowConnect(grip.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			windowResizing = true
+			pointerStart = input.Position
+			sizeStart = window.Size
+		end
+	end)
+	windowConnect(viewport.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			viewportDragging = true
+			lastPointer = input.Position
+		end
+	end)
+	windowConnect(UserInputService.InputChanged, function(input)
+		if windowDragging and pointerStart and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - pointerStart
+			window.Position = UDim2.new(frameStart.X.Scale, frameStart.X.Offset + delta.X, frameStart.Y.Scale, frameStart.Y.Offset + delta.Y)
+		elseif windowResizing and pointerStart and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - pointerStart
+			window.Size = UDim2.fromOffset(
+				math.clamp(sizeStart.X.Offset + delta.X, 240, 620),
+				math.clamp(sizeStart.Y.Offset + delta.Y, 180, 480)
+			)
+		elseif viewportDragging and lastPointer and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - lastPointer
+			lastPointer = input.Position
+			spectateYaw -= delta.X * 0.008
+			spectatePitch = math.clamp(spectatePitch + delta.Y * 0.008, math.rad(-65), math.rad(65))
+			updateSpectateCamera()
+		end
+	end)
+	windowConnect(UserInputService.InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			windowDragging, windowResizing, viewportDragging = false, false, false
+			pointerStart, frameStart, sizeStart, lastPointer = nil, nil, nil, nil
+		end
+	end)
+	windowConnect(viewport.InputChanged, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseWheel then
+			spectateZoom = math.clamp(spectateZoom - input.Position.Z * 0.6, 3.5, 14)
+			updateSpectateCamera()
+		end
+	end)
+
+	updateSpectateCamera()
+	rebuildSpectatePreview()
+end
+
+connect(RunService.RenderStepped, function()
+	if not spectateWindow or not spectateWindow.Visible or not spectateClone then return end
+	if not targetIsValid() or not Troll.target.Character then return end
+	local source = Troll.target.Character
+	local sourceRoot = source:FindFirstChild("HumanoidRootPart")
+	if not sourceRoot then return end
+	for sourcePart, clonePart in pairs(spectateMap) do
+		if sourcePart.Parent and clonePart.Parent then
+			clonePart.CFrame = sourceRoot.CFrame:ToObjectSpace(sourcePart.CFrame)
+		end
+	end
+	local titleLabel = spectateWindow:FindFirstChildWhichIsA("Frame")
+	if titleLabel then
+		local label = titleLabel:FindFirstChildWhichIsA("TextLabel")
+		if label then label.Text = "SPECTATE • " .. Troll.target.DisplayName end
+	end
+end)
+
+local spectateWindowBtn = makeButton(trollPage, "Open Spectate Window", UDim2.new(1, -8, 0, 32), UDim2.new(), true)
+spectateWindowBtn.LayoutOrder = 6
+connect(spectateWindowBtn.MouseButton1Click, openSpectateWindow)
+
+Toggles.back = makeToggle(trollPage, "Troll Backs", "Senta atrás do jogador e acompanha ele", 7, function(state)
 	if state then
 		if not requireTarget() then
 			Toggles.back.Set(false)
@@ -2072,7 +2477,7 @@ Toggles.back = makeToggle(trollPage, "Troll Backs", "Senta atrás do jogador e a
 	end
 end)
 
-Toggles.sit = makeToggle(trollPage, "Sit", "Senta na cabeça do jogador e acompanha ele", 7, function(state)
+Toggles.sit = makeToggle(trollPage, "Sit", "Senta na cabeça do jogador e acompanha ele", 8, function(state)
 	if state then
 		if not requireTarget() then
 			Toggles.sit.Set(false)
@@ -2093,6 +2498,7 @@ connect(Players.PlayerRemoving, function(player)
 	if player == Troll.target then
 		setTrollMode(nil)
 		setSpectate(false)
+		closeSpectateWindow()
 		Troll.target = nil
 		dropdown.Select(nil)
 		notify("O jogador alvo saiu do servidor", true)
@@ -2123,7 +2529,7 @@ local function createSlot()
 		Parent = tpPage,
 	}, { corner(10), stroke(Theme.Border, 1, 0.3) })
 
-	tween(card, 0.35, { Size = UDim2.new(1, 0, 0, 106) }, Enum.EasingStyle.Back)
+	tween(card, 0.35, { Size = UDim2.new(1, 0, 0, 142) }, Enum.EasingStyle.Back)
 
 	local defaultName = "Teleport " .. index
 
@@ -2134,6 +2540,9 @@ local function createSlot()
 	local tpBtn  = makeButton(card, "Teleport", UDim2.new(0.5, -18, 0, 30), UDim2.new(0.5, 6, 0, 48), true)
 
 	local info = makeLabel(card, "Nenhuma posição salva", UDim2.new(1, -24, 0, 16), UDim2.new(0, 12, 0, 84), Theme.Muted, Enum.Font.Gotham, 11)
+	local slotKey = nil
+	local listeningSlotKey = false
+	local keyBtn = makeButton(card, "[ Key: None ]", UDim2.new(0, 116, 0, 28), UDim2.new(1, -128, 0, 104), true)
 
 	local function slotName()
 		local text = nameBox.Text
@@ -2143,6 +2552,38 @@ local function createSlot()
 
 	connect(nameBox.FocusLost, function()
 		if nameBox.Text:gsub("%s", "") == "" then nameBox.Text = defaultName end
+	end)
+
+	connect(keyBtn.MouseButton1Click, function()
+		listeningSlotKey = true
+		keyBtn.Text = "[ Pressione ]"
+		keyBtn.BackgroundColor3 = Theme.Accent
+	end)
+
+	local slotInputConnection
+	slotInputConnection = connect(UserInputService.InputBegan, function(input, processed)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		if listeningSlotKey then
+			listeningSlotKey = false
+			if input.KeyCode == Enum.KeyCode.Escape then
+				keyBtn.Text = "[ Key: " .. (slotKey and slotKey.Name or "None") .. " ]"
+			else
+				slotKey = input.KeyCode
+				keyBtn.Text = "[ Key: " .. slotKey.Name .. " ]"
+				notify("Keybind do " .. slotName() .. ": " .. slotKey.Name)
+			end
+			keyBtn.BackgroundColor3 = Theme.Hover
+			return
+		end
+		if processed or UserInputService:GetFocusedTextBox() then return end
+		if slotKey and input.KeyCode == slotKey and savedCF then
+			local root = getRoot()
+			if root then
+				root.CFrame = savedCF
+				root.AssemblyLinearVelocity = Vector3.zero
+				notify("Teleportado para \"" .. slotName() .. "\"")
+			end
+		end
 	end)
 
 	connect(setBtn.MouseButton1Click, function()
@@ -2174,6 +2615,7 @@ local function createSlot()
 	end)
 
 	connect(delBtn.MouseButton1Click, function()
+		if slotInputConnection then slotInputConnection:Disconnect() end
 		tween(card, 0.25, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint)
 		task.delay(0.28, function()
 			card:Destroy()
@@ -2397,74 +2839,12 @@ Toggles.borderAnim.Set(true)
 --------------------------------------------------------------------
 local musicPage = createTab("Music", 5)
 
-makeSection(musicPage, "Skateboard", 1)
-
-local musicBox
-
+makeSection(musicPage, "Acesso restrito", 1)
 do
-	local card = newCard(musicPage, 134, 2)
-	makeLabel(card, "Música no skate", UDim2.new(1, -28, 0, 20), UDim2.new(0, 14, 0, 9), Theme.Text, Enum.Font.GothamBold, 14)
-	makeLabel(card, "Sente no skate, digite um ID e clique em Play. Só você escuta.", UDim2.new(1, -28, 0, 16), UDim2.new(0, 14, 0, 29), Theme.SubText, Enum.Font.Gotham, 11)
-
-	musicBox = makeTextbox(card, "ID da música (só números)", UDim2.new(1, -28, 0, 30), UDim2.new(0, 14, 0, 52))
-
-	local playBtn = makeButton(card, "Play with Skateboard", UDim2.new(0.62, -18, 0, 32), UDim2.new(0, 14, 0, 90))
-	local stopBtn = makeButton(card, "Stop", UDim2.new(0.38, -18, 0, 32), UDim2.new(0.62, 4, 0, 90), true)
-
-	connect(playBtn.MouseButton1Click, function()
-		playMusicOnSeat(musicBox.Text)
-	end)
-
-	connect(stopBtn.MouseButton1Click, function()
-		if Music.sound then
-			stopMusic()
-			notify("Música parada")
-		else
-			notify("Nenhuma música tocando", true)
-		end
-	end)
-end
-
-makeValueCard(musicPage, "Volume", 1, 0, 10, 3,
-	function(v)
-		Music.volume = v
-		if Music.sound then Music.sound.Volume = v end
-	end,
-	function()
-		Music.volume = 1
-		if Music.sound then Music.sound.Volume = 1 end
-	end
-)
-
-makeSection(musicPage, "Músicas prontas", 4)
-
-do
-	local card = newCard(musicPage, 212, 5)
-	makeLabel(card, "Toque numa música para preencher o ID", UDim2.new(1, -28, 0, 20), UDim2.new(0, 14, 0, 9), Theme.SubText, Enum.Font.GothamMedium, 12)
-
-	local list = create("ScrollingFrame", {
-		Position = UDim2.new(0, 10, 0, 34),
-		Size = UDim2.new(1, -20, 1, -44),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = Theme.Accent,
-		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		Parent = card,
-	}, {
-		create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
-	})
-
-	for i, song in ipairs(MUSIC_PRESETS) do
-		local btn = makeButton(list, song[1] .. "  •  " .. song[2], UDim2.new(1, -8, 0, 30), UDim2.new(), true)
-		btn.LayoutOrder = i
-
-		connect(btn.MouseButton1Click, function()
-			musicBox.Text = song[2]
-			notify("ID preenchido: " .. song[1])
-		end)
-	end
+	local card = newCard(musicPage, 112, 2)
+	makeLabel(card, "MUSIC LOCKED", UDim2.new(1, -28, 0, 24), UDim2.new(0, 14, 0, 16), Theme.AccentHover, Enum.Font.GothamBold, 16)
+	makeLabel(card, "Esta aba está interditada na v4.5 Beta Test.", UDim2.new(1, -28, 0, 20), UDim2.new(0, 14, 0, 47), Theme.Text, Enum.Font.Gotham, 12)
+	makeLabel(card, "As funções de música estão temporariamente indisponíveis.", UDim2.new(1, -28, 0, 18), UDim2.new(0, 14, 0, 72), Theme.SubText, Enum.Font.Gotham, 10)
 end
 
 --------------------------------------------------------------------
@@ -2472,8 +2852,10 @@ end
 --------------------------------------------------------------------
 local function destroyHub()
 	stopFly()
+	setNoclip(false)
 	setTrollMode(nil)
 	setSpectate(false)
+	closeSpectateWindow()
 	setShiftLock(false)
 	stopMusic()
 	stopAntiCrash()
@@ -2494,13 +2876,14 @@ end
 
 connect(closeBtn.MouseButton1Click, destroyHub)
 
--- Ctrl + A: seleciona todo o texto da caixa de texto em foco (chat, hub, etc.)
--- Funciona mesmo no modo mobile do PC, onde o Ctrl + A normal não funciona.
+-- Atalhos de edição para teclados de mobilador/emulador.
+-- Ctrl+X e Ctrl+Z ficam intencionalmente fora desta implementação.
+local leftCtrlDown, rightCtrlDown = false, false
 local function getFocusedBox()
 	local box = UserInputService:GetFocusedTextBox()
 	if box then return box end
 
-	-- Caixa do chat do Roblox fica no CoreGui; procura a que está em foco
+	-- Algumas versões do chat deixam o TextBox focado dentro do CoreGui.
 	local ok, found = pcall(function()
 		for _, d in ipairs(CoreGui:GetDescendants()) do
 			if d:IsA("TextBox") and d:IsFocused() then return d end
@@ -2509,39 +2892,124 @@ local function getFocusedBox()
 	return ok and found or nil
 end
 
+local function getSelection(box)
+	local cursor = box.CursorPosition
+	local anchor = box.SelectionStart
+	if cursor < 1 then cursor = #box.Text + 1 end
+	if anchor < 1 then return cursor, cursor end
+	return math.min(cursor, anchor), math.max(cursor, anchor)
+end
+
+local function setClipboardText(value)
+	local setter = setclipboard or toclipboard
+	if type(setter) ~= "function" then return false end
+	return pcall(setter, value)
+end
+
+local function getClipboardText()
+	if type(getclipboard) ~= "function" then return nil end
+	local ok, value = pcall(getclipboard)
+	if ok and type(value) == "string" then return value end
+	return nil
+end
+
 connect(UserInputService.InputBegan, function(input)
-	if input.KeyCode ~= Enum.KeyCode.A then return end
-	if not (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
-		or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
+	if input.KeyCode == Enum.KeyCode.LeftControl then
+		leftCtrlDown = true
+		return
+	elseif input.KeyCode == Enum.KeyCode.RightControl then
+		rightCtrlDown = true
 		return
 	end
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
 
 	local box = getFocusedBox()
 	if not box then return end
 
-	pcall(function()
-		box.SelectionStart = 1
-		box.CursorPosition = #box.Text + 1
-	end)
+	local ctrl = leftCtrlDown or rightCtrlDown
+		or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+		or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+
+	if ctrl then
+		if input.KeyCode == Enum.KeyCode.A then
+			pcall(function()
+				box.SelectionStart = 1
+				box.CursorPosition = #box.Text + 1
+			end)
+		elseif input.KeyCode == Enum.KeyCode.C then
+			local first, last = getSelection(box)
+			if last > first then
+				local selected = box.Text:sub(first, last - 1)
+				if not setClipboardText(selected) then
+					notify("Este executor não oferece cópia para a área de transferência", true)
+				end
+			end
+		elseif input.KeyCode == Enum.KeyCode.V then
+			local pasted = getClipboardText()
+			if pasted then
+				local first, last = getSelection(box)
+				local before = box.Text:sub(1, first - 1)
+				local after = box.Text:sub(last)
+				local updated = before .. pasted .. after
+				pcall(function()
+					box.Text = updated
+					local caret = #before + #pasted + 1
+					box.SelectionStart = -1
+					box.CursorPosition = caret
+				end)
+			else
+				notify("Este executor não oferece leitura da área de transferência", true)
+			end
+		end
+		return
+	end
+
+	-- Home/End: posiciona o cursor no começo/fim do campo.
+	if input.KeyCode == Enum.KeyCode.Home then
+		pcall(function()
+			box.SelectionStart = -1
+			box.CursorPosition = 1
+		end)
+	elseif input.KeyCode == Enum.KeyCode.End then
+		pcall(function()
+			box.SelectionStart = -1
+			box.CursorPosition = #box.Text + 1
+		end)
+	end
+end)
+
+connect(UserInputService.InputEnded, function(input)
+	if input.KeyCode == Enum.KeyCode.LeftControl then
+		leftCtrlDown = false
+	elseif input.KeyCode == Enum.KeyCode.RightControl then
+		rightCtrlDown = false
+	end
 end)
 
 connect(UserInputService.InputBegan, function(input, processed)
+	-- Prioriza o Shift esquerdo antes do filtro de inputs processados.
+	if input.KeyCode == Enum.KeyCode.LeftShift then
+		if not UserInputService:GetFocusedTextBox() then
+			setShiftLock(not State.shiftLock)
+		end
+		return
+	end
+
 	if processed then return end
+
 	if input.KeyCode == Enum.KeyCode.RightControl then
 		if bubble.Visible then
 			restoreFromBubble()
 		else
 			main.Visible = not main.Visible
 		end
-	elseif input.KeyCode == Enum.KeyCode.LeftShift and not UserInputService:GetFocusedTextBox() then
-		setShiftLock(not State.shiftLock)
 	end
 end)
 
 --------------------------------------------------------------------
 -- INICIAR
 --------------------------------------------------------------------
-selectTab("LocalPlayer")
+selectTab("Rage Hub")
 
 for name, tab in pairs(tabs) do
 	connect(tab.button.MouseButton1Click, function()
